@@ -203,3 +203,45 @@ fig_scatter = px.scatter(
     labels={"discount": "Discount", "profit": "Profit ($)"},
 )
 col_right.plotly_chart(fig_scatter, use_container_width=True)
+# ---------- Automated insight ----------
+st.divider()
+st.subheader("Key Insights")
+
+total_sales = filtered["sales"].sum()
+top_market = by_market.iloc[0]
+market_share = top_market["sales"] / total_sales * 100 if total_sales else 0
+
+cat = filtered.groupby("category")[["sales", "profit"]].sum()
+cat["margin"] = cat["profit"] / cat["sales"].replace(0, pd.NA) * 100
+cat = cat.dropna(subset=["margin"])
+
+insights = [
+    f"**{top_market['market']}** is the top market with "
+    f"**{market_share:.1f}%** of sales (${top_market['sales']:,.0f})."
+]
+
+if len(cat) > 1:
+    best, worst = cat["margin"].idxmax(), cat["margin"].idxmin()
+    insights.append(
+        f"**{best}** has the best profit margin (**{cat.loc[best, 'margin']:.1f}%**), "
+        f"while **{worst}** has the lowest (**{cat.loc[worst, 'margin']:.1f}%**)."
+    )
+
+high_disc = filtered[filtered["discount"] >= 0.3]
+low_disc = filtered[filtered["discount"] < 0.3]
+if not high_disc.empty and not low_disc.empty:
+    insights.append(
+        f"Order lines with a discount of **30% or more** average "
+        f"**${high_disc['profit'].mean():,.0f}** profit, versus "
+        f"**${low_disc['profit'].mean():,.0f}** for lower discounts."
+    )
+
+st.info("\n\n".join(f"• {line}" for line in insights))
+
+# ---------- Download ----------
+st.download_button(
+    label="Download filtered data (CSV)",
+    data=filtered.to_csv(index=False).encode("utf-8"),
+    file_name="superstore_filtered.csv",
+    mime="text/csv",
+)
