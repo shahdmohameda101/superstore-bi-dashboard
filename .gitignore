@@ -1,0 +1,6 @@
+.venv/
+_pycache_/
+*.pyc
+.env
+.stramlit/secrets.toml
+.DS_Store
