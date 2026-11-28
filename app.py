@@ -36,6 +36,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import plotly.express as px
 
 st.set_page_config(page_title="Superstore BI Dashboard", layout="wide")
 
@@ -150,3 +151,55 @@ st.caption(
     f"Delta compares with the previous {period_days} days "
     f"({prev_start.date()} to {prev_end.date()})."
 )
+# ---------- Charts ----------
+st.divider()
+
+# 1) Trend: monthly sales
+monthly = (
+    filtered.set_index("order_date")
+    .resample("MS")[["sales", "profit"]]
+    .sum()
+    .reset_index()
+)
+fig_trend = px.line(
+    monthly,
+    x="order_date",
+    y="sales",
+    markers=True,
+    title="Monthly Sales Trend",
+    labels={"order_date": "Month", "sales": "Sales ($)"},
+)
+st.plotly_chart(fig_trend, use_container_width=True)
+
+col_left, col_right = st.columns(2)
+
+# 2) Comparison: sales and profit by market
+by_market = (
+    filtered.groupby("market")[["sales", "profit"]]
+    .sum()
+    .reset_index()
+    .sort_values("sales", ascending=False)
+)
+fig_market = px.bar(
+    by_market,
+    x="market",
+    y=["sales", "profit"],
+    barmode="group",
+    title="Sales vs Profit by Market",
+    labels={"value": "Amount ($)", "market": "Market", "variable": "Metric"},
+)
+col_left.plotly_chart(fig_market, use_container_width=True)
+
+# 3) Relationship: discount vs profit
+sample = filtered.sample(n=min(len(filtered), 5000), random_state=42)
+fig_scatter = px.scatter(
+    sample,
+    x="discount",
+    y="profit",
+    color="category",
+    opacity=0.5,
+    trendline="ols" if len(sample) > 2 else None,
+    title="Discount vs Profit (sample of up to 5,000 orders)",
+    labels={"discount": "Discount", "profit": "Profit ($)"},
+)
+col_right.plotly_chart(fig_scatter, use_container_width=True)
