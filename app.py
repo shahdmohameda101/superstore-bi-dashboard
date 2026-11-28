@@ -101,5 +101,52 @@ if filtered.empty:
     st.warning("No data matches the selected filters. Try widening your selection.")
     st.stop()
 
-st.write("Rows after filtering:", len(filtered))
-st.dataframe(filtered.head(20))
+# ---------- KPIs ----------
+def compute_kpis(d):
+    sales = d["sales"].sum()
+    profit = d["profit"].sum()
+    orders = d["order_id"].nunique()
+    margin = profit / sales * 100 if sales else 0
+    aov = sales / orders if orders else 0
+    return sales, profit, margin, orders, aov
+
+
+# previous period = same length, right before the selected range
+period_days = (pd.Timestamp(end_date) - pd.Timestamp(start_date)).days + 1
+prev_start = pd.Timestamp(start_date) - pd.Timedelta(days=period_days)
+prev_end = pd.Timestamp(start_date) - pd.Timedelta(days=1)
+
+prev_df = df[
+    (df["order_date"] >= prev_start)
+    & (df["order_date"] <= prev_end)
+    & (df["market"].isin(markets))
+    & (df["category"].isin(categories))
+]
+
+cur = compute_kpis(filtered)
+prev = compute_kpis(prev_df) if not prev_df.empty else None
+
+
+def pct_delta(cur_val, prev_val):
+    if prev is None or prev_val == 0:
+        return None
+    return f"{(cur_val - prev_val) / abs(prev_val) * 100:+.1f}%"
+
+
+def pp_delta(cur_val, prev_val):
+    if prev is None:
+        return None
+    return f"{cur_val - prev_val:+.1f} pp"
+
+
+c1, c2, c3, c4, c5 = st.columns(5)
+c1.metric("Total Sales", f"${cur[0]:,.0f}", pct_delta(cur[0], prev[0] if prev else 0))
+c2.metric("Total Profit", f"${cur[1]:,.0f}", pct_delta(cur[1], prev[1] if prev else 0))
+c3.metric("Profit Margin", f"{cur[2]:.1f}%", pp_delta(cur[2], prev[2] if prev else 0))
+c4.metric("Orders", f"{cur[3]:,}", pct_delta(cur[3], prev[3] if prev else 0))
+c5.metric("Avg Order Value", f"${cur[4]:,.0f}", pct_delta(cur[4], prev[4] if prev else 0))
+
+st.caption(
+    f"Delta compares with the previous {period_days} days "
+    f"({prev_start.date()} to {prev_end.date()})."
+)
